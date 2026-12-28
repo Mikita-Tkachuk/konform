@@ -8,6 +8,7 @@
   <title>KONFORM — Direction, Screenwriting &amp; 3D Animatics</title>
   <meta name="description" content="KONFORM’s showreel and selected films. Direction, screenwriting and 3D animatics for game cinematics, trailers and music videos.">
   <link rel="icon" href="data:,">
+  <link rel="preload" href="assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="portfolio.css">
   <script defer src="assets/hls.light.min.js"></script>
   <script defer src="portfolio.js"></script>
@@ -26,26 +27,34 @@
   </defs></svg>
   <canvas id="atmosphere" aria-hidden="true"></canvas>
   <div class="page" id="top">
-    <header class="reel">
+    <header class="reel choosing">
       <video id="loop" poster="assets/konform.webp" data-file="media/reel/film.m3u8" autoplay muted playsinline preload="auto" disablepictureinpicture aria-hidden="true"></video>
-      <button class="launch" aria-label="Watch showreel fullscreen with sound" aria-haspopup="dialog">
-        <span class="reel-call"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#full"/></svg> Showreel</span>
+      <button type="button" class="launch" aria-label="Watch showreel fullscreen with sound" aria-haspopup="dialog">
+        <span class="reel-call">Showreel</span>
+        <span class="circle launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#full"/></svg></span>
       </button>
-      <div class="preview-tools">
-        <div class="elapsed" aria-hidden="true"><span>00:00</span><div class="line"><i></i></div><b>01:27</b></div>
-        <button class="circle" id="toggle" aria-label="Pause preview"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#pause"/></svg></button>
+      <div class="welcome" role="group" aria-labelledby="entry-question">
+        <p id="entry-question">Where would you like to start?</p>
+        <div class="options">
+          <button type="button" id="watch-reel" aria-haspopup="dialog">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#play"/></svg>Watch showreel
+          </button>
+          <button type="button" id="view-work" aria-controls="portfolio">View portfolio
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3.5v17m-7-7 7 7 7-7"/></svg>
+          </button>
+        </div>
       </div>
     </header>
-    <main>
+    <main id="portfolio" tabindex="-1">
       <section aria-labelledby="name">
         <div class="identity">
           <h1 id="name">KONFORM</h1>
           <p id="roles" class="roles"><span>Direction</span><i></i><span>Screenwriting</span><i></i><span>3D Animatics</span></p>
         </div>
         <div class="grid" aria-label="Selected work">
-        <button type="button" class="work" data-film="05" data-src="media/05/film.m3u8" aria-label="Play SUROR — Metropoliten, Album teaser" aria-haspopup="dialog" aria-describedby="roles">
+        <button type="button" class="work feature" data-film="05" data-src="media/05/film.m3u8" aria-label="Play SUROR — Metropoliten, Album teaser" aria-haspopup="dialog" aria-describedby="roles">
           <span class="art"><img src="assets/05.webp" decoding="async" alt=""><span class="play"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#play"/></svg></span><span class="runtime">00:32</span></span>
-          <span class="title">SUROR — Metropoliten</span>
+          <span class="title"><strong>SUROR</strong> <span>Metropoliten</span></span>
           <span class="detail"><span>Album teaser</span></span>
         </button>
         <button type="button" class="work" data-film="01" data-src="media/01/film.m3u8" aria-label="Play The Bookwalker, Cinematic trailer" aria-haspopup="dialog" aria-describedby="roles">
@@ -53,7 +62,7 @@
           <span class="title">The Bookwalker</span>
           <span class="detail"><span>Cinematic trailer</span></span>
         </button>
-        <button type="button" class="work" data-film="02" data-src="media/02/film.m3u8" aria-label="Play Critical Shift, Opening cinematic" aria-haspopup="dialog" aria-describedby="roles opening-credit">
+        <button type="button" class="work" data-film="02" data-src="media/02/film.m3u8" aria-label="Play Critical Shift, Opening cinematic" aria-haspopup="dialog" aria-describedby="roles">
           <span class="art"><img src="assets/02.webp" decoding="async" alt=""><span class="play"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#play"/></svg></span><span class="runtime">01:43</span></span>
           <span class="title">Critical Shift</span>
           <span class="detail"><span>Opening cinematic</span></span>
@@ -68,12 +77,6 @@
           <span class="title">Critical Shift</span>
           <span class="detail"><span>Announcement trailer</span></span>
         </button>
-        </div>
-        <p id="opening-credit"><span>Critical Shift · Opening cinematic</span> At Rhinotales, I directed and animated 39 cutscenes for the game, including this opening.</p>
-      </section>
-      <section class="more" aria-labelledby="more">
-        <h2 id="more">More work</h2>
-        <div class="grid">
         <button type="button" class="work" data-film="06" data-src="media/06/film.m3u8" aria-label="Play NBSPLV — Delusion, Music video" aria-haspopup="dialog" aria-describedby="roles">
           <span class="art"><img src="assets/06-youtube.jpg" loading="lazy" decoding="async" alt=""><span class="play"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#play"/></svg></span><span class="runtime">03:07</span></span>
           <span class="title">NBSPLV — Delusion</span>
@@ -89,8 +92,9 @@
       <section class="about" aria-labelledby="about">
         <h2 id="about">About me</h2>
         <div>
-          <p>I’m Mikita Tkachuk, a director and screenwriter working as KONFORM. Science fiction is my first love. Give me an impossible world and I’ll look for the one human decision that makes it feel real.</p>
-          <p>I stay with a story from the first draft to the final mix. In pre-production, I write the script and build 3D animatics to find the rhythm of each scene. Then I work with the team through animation, editing and sound.</p>
+          <p>I’m Mikita Tkachuk, a director and screenwriter working under the name KONFORM. I have extensive experience directing cinematics and cutscenes for video games. My favorite genres are horror and science fiction.</p>
+          <p>I direct from both my own screenplays and those of other writers. I develop original stories within established fictional universes, respecting their lore and internal logic, or build entirely new worlds from scratch.</p>
+          <p>Whether it’s a film or a game cinematic, I can oversee the entire creative process, from the first draft and 3D animatics through to the final sound mix.</p>
         </div>
       </section>
     </main>
@@ -100,7 +104,7 @@
     <div class="stage" tabindex="-1">
       <video class="screen" playsinline preload="none" disablepictureinpicture controlslist="nodownload noremoteplayback" aria-labelledby="film-title"></video>
       <div class="topbar hud">
-        <div><h2 id="film-title"></h2><p class="byline">Direction · Screenwriting · 3D Animatics</p><p class="role-note" hidden>At Rhinotales, I directed and animated 39 cutscenes for Critical Shift.</p></div>
+        <div><h2 id="film-title"></h2><p class="byline">Direction · Screenwriting · 3D Animatics</p></div>
         <button type="button" class="circle" id="close-film" aria-label="Close player" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#close"/></svg></button>
       </div>
       <button class="circle center" id="resume" aria-label="Play" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#play"/></svg></button>
@@ -119,6 +123,17 @@
         </div>
       </div>
     </div>
+    <aside class="film-info" aria-labelledby="project-title" hidden>
+      <div class="film-meta"><span class="film-type"></span><span class="film-duration"></span></div>
+      <h2 id="project-title"></h2>
+      <p class="synopsis" hidden></p>
+      <p class="role-note" hidden>This opening is one of 39 cutscenes I directed and animated at Rhinotales.</p>
+      <div class="credits">
+        <span>Direction</span>
+        <span>Screenwriting</span>
+        <span>3D Animatics</span>
+      </div>
+    </aside>
   </dialog>
 </body>
 </html>

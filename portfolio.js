@@ -1,17 +1,23 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const loop = $('#loop'), toggle = $('#toggle'), meter = $('.line i');
+const loop = $('#loop'), header = $('.reel'), welcome = $('.welcome');
 const works = Array.from(document.querySelectorAll('.work'));
 const cinema = $('#cinema'), stage = $('.stage'), screen = $('.screen');
 const playButton = $('#play-film'), resume = $('#resume'), expand = $('#expand');
 const notice = $('.notice'), scrub = $('.scrub'), volume = $('#volume');
 const reel = {title:'Showreel', file:loop.dataset.file, poster:loop.getAttribute('poster'), start:0, duration:'01:27'};
-const lineTime = $('.elapsed span');
+const synopses = {
+  '01': 'Etienne Quist has lost the ability to write. To get it back, he must step inside books and steal the legendary artifacts hidden in their pages.',
+  '02': 'Deep in the Antarctic ice, an expedition comes face to face with a vast, glowing sphere.',
+  '03': 'A series of comic encounters introduces the creatures of Bezogia and the strange powers that set them apart.',
+  '04': 'A distress call leads a squad to ICE-1, a research station buried beneath Antarctica. The announcement trailer follows the team inside as they fight their way through the facility.',
+  '07': 'A man wakes from cryosleep on a rooftop above a flooded city. With a seagull for company, he sets out to build a new home among the ruins.'
+};
 const pad = n => String(n).padStart(2,'0');
 const time = t => pad(Math.floor(t/60)) + ':' + pad(Math.floor(t%60));
 const films = works.map((work,i) => ({
-  title:work.querySelector('.title').textContent, file:work.dataset.src, id:work.dataset.film,
+  title:work.dataset.film==='05'?'SUROR — Metropoliten':work.querySelector('.title').textContent, file:work.dataset.src, id:work.dataset.film,
   type:work.querySelector('.detail span').textContent, poster:work.querySelector('img').getAttribute('src'),
   start:Number(work.dataset.start)||0, duration:work.querySelector('.runtime').textContent, i
 }));
@@ -20,22 +26,16 @@ function icon(button,id,label){
   button.setAttribute('aria-label',label);
   button.title=label;
 }
-let auto=true, onscreen=true, meterFrame=0;
-function previewTick(){
-  meter.style.transform='scaleX('+(loop.duration?loop.currentTime/loop.duration:0)+')';
-  if(!loop.paused&&!document.hidden)meterFrame=requestAnimationFrame(previewTick);
-}
-function previewState(){
-  icon(toggle,loop.paused?'play':'pause',loop.paused?'Play preview':'Pause preview');
-  cancelAnimationFrame(meterFrame);
-  previewTick();
-}
+let onscreen=true,previewBroken=false;
 function updateLoop(){
   loop.muted=true;
-  if(!auto||!onscreen||document.hidden||cinema.open){loop.pause();return;}
-  loop.play().catch(previewState);
+  if(!onscreen||document.hidden||cinema.open){loop.pause();return}
+  if(previewBroken&&navigator.onLine){
+    clearPreview();previewBroken=false;
+    clearPreview=mount(loop,reel.file,16.25,previewError);
+  }
+  loop.play().catch(()=>{}); // Keep the poster visible if autoplay is blocked.
 }
-
 // The preview and full player share the same 1080p assets. There is no low-res rendition.
 function mount(video,file,start,onError){
   let instance=null,disposed=false,first=true;
@@ -66,26 +66,16 @@ function mount(video,file,start,onError){
     video.removeAttribute('src');video.load();
   };
 }
-let previewBroken=false;
 function previewError(){
-  previewBroken=true;loop.pause();previewState();
+  previewBroken=true;loop.pause();
 }
 let clearPreview=mount(loop,reel.file,16.25,previewError);
 loop.addEventListener('timeupdate',()=>{
   if(loop.currentTime>=77.65&&!loop.seeking)loop.currentTime=6.3;
-  lineTime.textContent=time(loop.currentTime);
 });
 loop.addEventListener('ended',()=>{loop.currentTime=6.3;updateLoop()});
-loop.addEventListener('playing',()=>{if(!auto||cinema.open||!onscreen)loop.pause();previewState()});
-loop.addEventListener('pause',previewState);
-toggle.addEventListener('click',()=>{
-  auto=loop.paused||previewBroken;
-  if(previewBroken){
-    clearPreview();previewBroken=false;
-    clearPreview=mount(loop,reel.file,16.25,previewError);
-  }
-  updateLoop();
-});
+loop.addEventListener('playing',()=>{if(cinema.open||!onscreen||document.hidden)loop.pause()});
+window.addEventListener('online',updateLoop);
 document.addEventListener('visibilitychange',updateLoop);
 if('IntersectionObserver' in window)new IntersectionObserver(items=>{
   onscreen=items[0].isIntersecting;updateLoop();
@@ -94,7 +84,7 @@ updateLoop();
 
 let active=null, stamp=0, hideTimer, bufferingTimer, wasFull=false, returning=false;
 let seeking=false,resumeSeek=false,failed=false,previousGain=1,clearPlayer=null;
-let pending=null,lastGood=0;
+let pending=null,lastGood=0,clickTimer=0,firstScreenClick=false,openingClick=null;
 const fullscreen=()=>document.fullscreenElement||document.webkitFullscreenElement;
 function syncFull(){
   const actual=!!fullscreen();
@@ -130,7 +120,7 @@ function exitFull(){
   icon(expand,'full','Enter fullscreen');
 }
 function releaseMedia(){
-  ++stamp;clearTimeout(hideTimer);clearTimeout(bufferingTimer);
+  ++stamp;clearTimeout(clickTimer);firstScreenClick=false;clearTimeout(hideTimer);clearTimeout(bufferingTimer);
   if(clearPlayer){clearPlayer();clearPlayer=null}
   stage.classList.remove('idle');
   notice.hidden=resume.hidden=scrub.disabled=true;
@@ -203,6 +193,15 @@ function openMovie(movie,full=false,start=movie.start){
   active=null;releaseMedia();active=movie;wasFull=!!fullscreen();
   loop.pause();
   screen.poster=movie.poster;
+  dismissChoice();
+  const isReel=movie===reel;
+  cinema.classList.toggle('is-film',!isReel);
+  $('.film-info').hidden=isReel;
+  $('#project-title').textContent=movie.title;
+  $('.film-type').textContent=movie.type||'';
+  $('.film-duration').textContent=movie.duration;
+  $('.synopsis').textContent=synopses[movie.id]||'';
+  $('.synopsis').hidden=!synopses[movie.id];
   $('#film-title').textContent=movie===reel?'KONFORM — Showreel':movie.title+' · '+movie.type;
   $('.role-note').hidden=movie.id!=='02';
   $('#next-film').hidden=movie===reel;$('#reset-film').hidden=!movie.start;
@@ -216,7 +215,26 @@ function openMovie(movie,full=false,start=movie.start){
   if(full)requestFull();
   stage.focus({preventScroll:true});reveal();
 }
-$('.launch').addEventListener('click',()=>openMovie(reel,true));
+function dismissChoice(){
+  if(!header.classList.contains('choosing'))return;
+  header.classList.remove('choosing');
+  welcome.inert=true;
+  if(welcome.contains(document.activeElement))$('.launch').focus({preventScroll:true});
+}
+function watchReel(event){
+  if(cinema.open)return;
+  openingClick={time:event.timeStamp,x:event.clientX,y:event.clientY};
+  openMovie(reel,true);
+}
+$('#watch-reel').addEventListener('click',watchReel);
+$('.launch').addEventListener('click',watchReel);
+$('#view-work').addEventListener('click',()=>{
+  dismissChoice();
+  const portfolio=$('#portfolio');
+  portfolio.focus({preventScroll:true});
+  portfolio.scrollIntoView({behavior:reduced.matches?'instant':'smooth',block:'start'});
+});
+if(location.hash==='#portfolio'||location.hash==='#about')dismissChoice();
 works.forEach((card,i)=>card.addEventListener('click',()=>openMovie(films[i])));
 $('#close-film').addEventListener('click',closeCinema);
 cinema.addEventListener('cancel',e=>{e.preventDefault();closeCinema()});
@@ -252,7 +270,31 @@ screen.addEventListener('pause',()=>{
 });
 playButton.addEventListener('click',togglePlay);
 resume.addEventListener('click',playMedia);
-screen.addEventListener('click',()=>{if(stage.classList.contains('idle'))reveal();else togglePlay()});
+// A double click on the header can land its second click on the newly
+// opened player. Consume that tail without pausing or immediately exiting.
+screen.addEventListener('click',e=>{
+  if(active===reel&&openingClick&&e.timeStamp-openingClick.time<500&&
+    Math.hypot(e.clientX-openingClick.x,e.clientY-openingClick.y)<9&&e.detail>0){
+    openingClick=null;return;
+  }
+  openingClick=null;
+  clearTimeout(clickTimer);
+  if(e.detail>1&&firstScreenClick)return;
+  firstScreenClick=true;
+  const wasIdle=stage.classList.contains('idle');
+  reveal();
+  clickTimer=setTimeout(()=>{
+    if(active&&!wasIdle)togglePlay();
+  },245);
+});
+stage.addEventListener('dblclick',e=>{
+  if(e.target!==screen&&e.target!==resume)return;
+  e.preventDefault();
+  clearTimeout(clickTimer);
+  if(!firstScreenClick&&e.target===screen)return;
+  firstScreenClick=false;
+  expand.click();
+});
 stage.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')reveal()});
 stage.addEventListener('focusin',reveal);
 stage.addEventListener('keydown',e=>{
@@ -325,6 +367,7 @@ works.forEach(work=>{
   work.addEventListener('click',stop);
   work.addEventListener('pointermove',e=>{
     if(reduced.matches||e.pointerType!=='mouse')return;
+    start();
     const rect=art.getBoundingClientRect();
     art.style.setProperty('--x',(e.clientX-rect.x)+'px');
     art.style.setProperty('--y',(e.clientY-rect.y)+'px');
@@ -334,7 +377,7 @@ if(!reduced.matches&&'IntersectionObserver' in window){
   const entryObserver=new IntersectionObserver(items=>{
     for(const entry of items)if(entry.isIntersecting){
       const el=entry.target;
-      const delay=(works.indexOf(el)%5)*52;
+      const delay=(Math.max(0,works.indexOf(el)-1)%3)*52;
       setTimeout(()=>el.classList.remove('entering'),delay);
       entryObserver.unobserve(el);
     }
