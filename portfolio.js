@@ -1,7 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const loop = $('#loop'), header = $('.reel'), welcome = $('.welcome');
+const loop = $('#loop');
 const works = Array.from(document.querySelectorAll('.work'));
 const cinema = $('#cinema'), stage = $('.stage'), screen = $('.screen');
 const playButton = $('#play-film'), resume = $('#resume'), expand = $('#expand');
@@ -193,7 +193,6 @@ function openMovie(movie,full=false,start=movie.start){
   active=null;releaseMedia();active=movie;wasFull=!!fullscreen();
   loop.pause();
   screen.poster=movie.poster;
-  dismissChoice();
   const isReel=movie===reel;
   cinema.classList.toggle('is-film',!isReel);
   $('.film-info').hidden=isReel;
@@ -215,26 +214,12 @@ function openMovie(movie,full=false,start=movie.start){
   if(full)requestFull();
   stage.focus({preventScroll:true});reveal();
 }
-function dismissChoice(){
-  if(!header.classList.contains('choosing'))return;
-  header.classList.remove('choosing');
-  welcome.inert=true;
-  if(welcome.contains(document.activeElement))$('.launch').focus({preventScroll:true});
-}
 function watchReel(event){
   if(cinema.open)return;
   openingClick={time:event.timeStamp,x:event.clientX,y:event.clientY};
   openMovie(reel,true);
 }
-$('#watch-reel').addEventListener('click',watchReel);
 $('.launch').addEventListener('click',watchReel);
-$('#view-work').addEventListener('click',()=>{
-  dismissChoice();
-  const portfolio=$('#portfolio');
-  portfolio.focus({preventScroll:true});
-  portfolio.scrollIntoView({behavior:reduced.matches?'instant':'smooth',block:'start'});
-});
-if(location.hash==='#portfolio'||location.hash==='#about')dismissChoice();
 works.forEach((card,i)=>card.addEventListener('click',()=>openMovie(films[i])));
 $('#close-film').addEventListener('click',closeCinema);
 cinema.addEventListener('cancel',e=>{e.preventDefault();closeCinema()});

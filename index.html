@@ -9,9 +9,9 @@
   <meta name="description" content="KONFORM’s showreel and selected films. Direction, screenwriting and 3D animatics for game cinematics, trailers and music videos.">
   <link rel="icon" href="data:,">
   <link rel="preload" href="assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="portfolio.css">
+  <link rel="stylesheet" href="portfolio.css?v=D08718AF08">
   <script defer src="assets/hls.light.min.js"></script>
-  <script defer src="portfolio.js"></script>
+  <script defer src="portfolio.js?v=4E405D7B8B"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -27,23 +27,13 @@
   </defs></svg>
   <canvas id="atmosphere" aria-hidden="true"></canvas>
   <div class="page" id="top">
-    <header class="reel choosing">
+    <header class="reel">
       <video id="loop" poster="assets/konform.webp" data-file="media/reel/film.m3u8" autoplay muted playsinline preload="auto" disablepictureinpicture aria-hidden="true"></video>
-      <button type="button" class="launch" aria-label="Watch showreel fullscreen with sound" aria-haspopup="dialog">
+      <button type="button" class="launch" aria-label="Watch full reel with sound in fullscreen" aria-haspopup="dialog">
         <span class="reel-call">Showreel</span>
+        <span class="reel-prompt"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#sound"/></svg>Watch full reel with sound</span>
         <span class="circle launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#full"/></svg></span>
       </button>
-      <div class="welcome" role="group" aria-labelledby="entry-question">
-        <p id="entry-question">Where would you like to start?</p>
-        <div class="options">
-          <button type="button" id="watch-reel" aria-haspopup="dialog">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#play"/></svg>Watch showreel
-          </button>
-          <button type="button" id="view-work" aria-controls="portfolio">View portfolio
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3.5v17m-7-7 7 7 7-7"/></svg>
-          </button>
-        </div>
-      </div>
     </header>
     <main id="portfolio" tabindex="-1">
       <section aria-labelledby="name">
