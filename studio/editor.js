@@ -157,7 +157,7 @@
     }
     function numeric(parent, key, label, min, max, step, unit, withRange = true) {
       const id = 'ed-' + key.replaceAll('.', '-');
-      const whole = key.endsWith('.layers');
+      const whole = key === 'trailCount' || key.endsWith('.layers');
       fields.set(key, { min, max, whole });
       const row = withRange ? element('div', parent, 'row') : parent;
       if (withRange) element('label', row, '', label).htmlFor = id;
@@ -215,6 +215,7 @@
       ['distance','Дальность старта',0,100,1,'%'],
       ['duration','Длительность проезда',0,15,.05,'с'],
       ['zoom','Конечный масштаб',85,120,1,'%'],
+      ['parallax','Глубина параллакса',0,200,1,'%'],
     ]);
     rows(group(scene, 'Наведение'), [
       ['panX','Поворот по горизонтали',0,10,.1,'°'],
@@ -230,58 +231,74 @@
     ]);
     const order = group(scene, 'Порядок включения');
     element('p', order, 'note', 'Стрелки меняют порядок. Справа укажи дополнительную задержку каждой проекции.');
-    const sequence = element('div', order, 'sequence');
-    const slots = new Map();
-    for (const [id, title] of filmNames) {
-      const item = element('div', sequence, 'line');
-      const number = element('span', item, 'index');
-      const film = element('span', item, 'film');
-      const name = element('span', film, 'name', title);
-      name.title = title;
-      const onset = element('span', film, 'onset');
-      const up = button(item, 'up', '', 'Раньше · ' + title, () => move(id, -1));
-      const down = button(item, 'down', '', 'Позже · ' + title, () => move(id, 1));
-      numeric(item, 'offsets.'+id, 'Задержка · '+title, 0, 30, .05, 'с', false);
-      slots.set(id, { item, number, up, down, onset });
-    }
     const seconds = new Intl.NumberFormat('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:2});
+    const sequences = new Map();
+    function makeSequence(parent, orderKey, offsetsKey) {
+      const sequence = element('div', parent, 'sequence');
+      sequence.dataset.order = orderKey;
+      const slots = new Map();
+      sequences.set(orderKey, { sequence, slots });
+      for (const [id, title] of filmNames) {
+        const item = element('div', sequence, 'line');
+        item.dataset.film = id;
+        const number = element('span', item, 'index');
+        const film = element('span', item, 'film');
+        const name = element('span', film, 'name', title);
+        name.title = title;
+        const onset = element('span', film, 'onset');
+        const up = button(item, 'up', '', 'Раньше · ' + title, () => move(orderKey, id, -1));
+        const down = button(item, 'down', '', 'Позже · ' + title, () => move(orderKey, id, 1));
+        const prefix = orderKey === 'order' ? 'Задержка проектора' : 'Задержка превью';
+        numeric(item, offsetsKey+'.'+id, prefix+' · '+title, 0, 30, .05, 'с', false);
+        slots.set(id, { item, number, up, down, onset });
+      }
+    }
+    makeSequence(order, 'order', 'offsets');
     function updateOnsets() {
-      settings.order.forEach((id, i) => {
-        const start = settings.delay + settings.interval * i + settings.offsets[id];
-        slots.get(id).onset.textContent = 'Старт ' + seconds.format(start) + ' с';
+      const cues = createCues(settings);
+      settings.order.forEach(id => {
+        const {start, preview:begins} = cues[id];
+        sequences.get('order').slots.get(id).onset.textContent = 'Старт ' + seconds.format(start) + ' с';
+        sequences.get('signalOrder').slots.get(id).onset.textContent = 'Превью ' + seconds.format(begins) + ' с';
       });
     }
-    function updateOrder() {
-      settings.order.forEach((id, i) => {
+    function updateOrder(key) {
+      const {sequence, slots} = sequences.get(key);
+      settings[key].forEach((id, i) => {
         const {item,number,up,down} = slots.get(id);
         number.textContent = i + 1;
         up.disabled = i === 0;
-        down.disabled = i === settings.order.length - 1;
+        down.disabled = i === settings[key].length - 1;
         sequence.append(item);
       });
-      updateOnsets();
     }
-    function move(id, step) {
-      const i = settings.order.indexOf(id);
+    function move(key, id, step) {
+      const i = settings[key].indexOf(id);
       const j = i + step;
-      if (j < 0 || j >= settings.order.length) return;
-      const order = settings.order.slice();
+      if (j < 0 || j >= settings[key].length) return;
+      const order = settings[key].slice();
       [order[i], order[j]] = [order[j], order[i]];
-      settings.order = order;
-      updateOrder();
-      const { up, down } = slots.get(id);
+      settings[key] = order;
+      updateOrder(key);
+      const { up, down } = sequences.get(key).slots.get(id);
       const focus = step < 0 ? up : down;
       (focus.disabled ? (up.disabled ? down : up) : focus).focus({preventScroll:true});
-      changed('order');
+      changed(key);
     }
 
     const look = tab('Свет');
     rows(group(look, 'Проекции'), [
-      ['brightness','Яркость',20,200,1,'%'],
+      ['brightness','Яркость',0,200,1,'%'],
       ['fog','Туман',0,200,1,'%'],
       ['rays','Лучи',0,200,1,'%'],
       ['reflections','Отражения',0,200,1,'%'],
       ['raster','Контраст полос',60,450,5,'%'],
+    ]);
+    rows(group(look, 'Вертикальные шлейфы'), [
+      ['trailPower','Интенсивность',0,220,1,'%'],
+      ['trailLength','Длина',0,300,1,'%'],
+      ['trailWidth','Толщина',.25,5,.05,'×'],
+      ['trailCount','Количество по ширине',5,400,1,'шт.'],
     ]);
     rows(group(look, 'Перспектива'), [
       ['angle','Разворот по дуге',0,60,.5,'°'],
@@ -347,17 +364,37 @@
       content.scrollTop = 0;
     }
 
+    const signals = tab('Сигнал');
+    const noSignal = group(signals, 'NO SIGNAL', 'Запустить', 'signals');
+    rows(noSignal, [
+      ['noSignal','Минимальное время',0,15,.05,'с'],
+      ['signalStep','Шаг между превью',0,5,.01,'с'],
+      ['signalFade','Время перехода',0,4,.05,'с'],
+    ]);
+    element('p', noSignal, 'note', 'Каждая работа показывает NO SIGNAL с момента включения проектора. Кнопка «Запустить» повторит смену сигнала без движения камеры.');
+    const signalOrder = group(signals, 'Порядок появления превью');
+    element('p', signalOrder, 'note', 'Стрелки меняют очередь. Задержка справа сдвигает эту работу и следующие. Под названием указано время от начала сцены.');
+    makeSequence(signalOrder, 'signalOrder', 'signalOffsets');
+
+    // Older v1 records predate the second cue list, parallax and trails.
+    // Fill only these missing keys. Keep validation strict for present ones.
+    const additions = ['parallax','trailPower','trailLength','trailWidth','trailCount',
+      'noSignal','signalStep','signalFade','signalOrder','signalOffsets'];
+
     // Validate all keys against this version of the controls before applying
     // anything. No uploaded key is interpreted as an arbitrary property path.
     function validated(record) {
       if (record?.version !== 1) throw Error('Wrong version');
-      const data = record.settings;
+      const data = {...record.settings};
       if (typeof data?.master !== 'boolean') throw Error('Invalid master');
-      const list = data.order;
-      if (!Array.isArray(list) || list.length !== slots.size || new Set(list).size !== list.length ||
-          !list.every(id => slots.has(id))) throw Error('Invalid playback order');
+      for (const key of additions) if (!Object.hasOwn(data,key)) data[key] = baseline[key];
       const result = copy(baseline);
-      result.order = list.slice();
+      for (const key of sequences.keys()) {
+        const list = data[key];
+        if (!Array.isArray(list) || list.length !== filmNames.size || new Set(list).size !== list.length ||
+            !list.every(id => filmNames.has(id))) throw Error('Invalid playback order');
+        result[key] = list.slice();
+      }
       result.master = data.master;
       for (const [path, {min,max,whole}] of fields) {
         const n = traverse(data, path);
@@ -369,7 +406,8 @@
     function redraw() {
       for (const key of fields.keys()) updateNumber(key);
       masterState();
-      updateOrder();
+      for (const key of sequences.keys()) updateOrder(key);
+      updateOnsets();
     }
     function setAll(data) {
       Object.assign(settings, copy(data));
@@ -389,7 +427,7 @@
     }
     function changed(key) {
       cancelReset();
-      if (key === 'offsets' || key === 'delay' || key === 'interval') updateOnsets();
+      if (['order','offsets','delay','interval','signalOrder','signalOffsets','noSignal','signalStep'].includes(key)) updateOnsets();
       pending = true;
       clearTimeout(saveTimer);
       saveTimer = setTimeout(flush, 150);

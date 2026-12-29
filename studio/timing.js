@@ -1,3 +1,20 @@
+// Times are relative to the lamp start. A replay can hold already lit
+// projectors on the card without altering the camera or the lighting cues.
+window.createCues = function createCues(s, replay = -Infinity) {
+  const cues = {};
+  s.order.forEach((id, i) => {
+    cues[id] = { start:s.delay + s.interval*i + s.offsets[id] };
+  });
+  let next = -Infinity;
+  for (const id of s.signalOrder) {
+    const cue = cues[id];
+    const ready = Math.max(replay, cue.start) + s.noSignal;
+    cue.preview = Math.max(ready, next) + s.signalOffsets[id];
+    next = cue.preview + s.signalStep;
+  }
+  return cues;
+};
+
 // All clocks use the caller's playhead, in seconds. No wall clock or browser timers.
 window.createTiming = function createTiming(ids) {
   const signed = () => Math.random() * 2 - 1;

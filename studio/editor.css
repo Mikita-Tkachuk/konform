@@ -79,6 +79,7 @@ body.editing #studio-editor{transform:translate(0);visibility:visible;transition
 #studio-editor .ed-film{min-width:0;flex:1}
 #studio-editor .ed-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #studio-editor .ed-onset{display:block;margin-top:1px;color:var(--dim);font-size:10px;font-variant-numeric:tabular-nums}
+#studio-editor [data-order=signalOrder] .ed-onset{color:#93c7be}
 #studio-editor .ed-line button{min-width:29px;height:29px;padding:0}
 #studio-editor .ed-line .ed-value{margin-left:3px}
 #studio-editor .ed-line .ed-value span{min-width:7px}

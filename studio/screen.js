@@ -1,8 +1,8 @@
 // The scene is projected through a single virtual lens. Film, titles, reflections,
 // the auditorium and overhead fixtures use the same camera and clock.
-window.makeStage = function makeStage(canvas, group, roomImage, video) {
+window.makeStage = function makeStage(canvas, group, roomImage, video, signalImage) {
   'use strict';
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:devicePixelRatio<1.5,depth:true,stencil:false,
     preserveDrawingBuffer:false,premultipliedAlpha:false,powerPreference:'high-performance'});
   if(!gl)throw Error('WebGL 2 unavailable');
   const T=gl.TEXTURE_2D, B=gl.ARRAY_BUFFER;
@@ -15,7 +15,9 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
     precision highp float;
     in vec2 p;
     out vec4 pixel;
-    uniform sampler2D tex,air,extra;
+    uniform sampler2D tex,air,missing;
+    uniform vec4 trails;
+    uniform vec2 reveal;
     uniform vec4 view,params,optics,fault,effect,rgb,vertical,windowUV;
     #define time view.x
     #define exposure params.x
@@ -93,6 +95,19 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
         scanning=mix(scanning,offset,sat(split));
         base=mix(base,scanning,fault.z);
       }
+      if(reveal.x<1.){
+        // Keep the square reference undistorted at every cover aspect.
+        float fit=clamp(.65+.24*reveal.y,.92,1.58);
+        vec2 st=(p-.5)*fit/vec2(1.,reveal.y)+vec2(.51,.482);
+        st.x=.5+.5*sign(st.x-.5)*(1.-abs(1.-2.*abs(st.x-.5)));
+        vec3 card=textureLod(missing,st,1.).rgb;
+        float gate=reveal.x;
+        if(gate>0.){
+          float line=noise(vec2(9.+seed,floor(v.y*78.)+floor(time*17.)));
+          gate=smoothstep(.22,.77,gate+.33*(line-.5));
+        }
+        base=mix(card*vec3(.99,.97,1.),base,gate);
+      }
       vec2 e=min(v,1.-v);
       float fuzz=noise(vec2(v.x*179.,seed))-.5;
       float vignette=1.-.94*smoothstep(.49,.69,length(v-.5));
@@ -138,15 +153,22 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
       vec2 q=p;
       float grit=grain();
       float e=min(q.y,1.-q.y), side=min(q.x,1.-q.x);
-      float fiber=noise(vec2(q.x*155.+seed,.13*time));
+      float lane=q.x*trails.w;
+      float rnd=noise(vec2(floor(lane)+seed,.12*time));
+      float dist=abs(fract(lane)-.5);
+      float wing=.18*trails.z;
+      float fiber=(1.-smoothstep(.0,wing+fwidth(lane)*.4,dist))*(.2+.8*rnd);
       float flow=smoothNoise(vec2(q.x*22.+seed+time*.23,q.y*1.94-.43*time));
       vec3 raw=layers(q,view.w);
       vec3 blurred=plate(q,3.5);
       vec3 fine=max(vec3(0.),raw+(raw-blurred)*.16);
       vec3 spill=plate(vec2(clamp(q.x,.11,.89),clamp(q.y,.2,.8)),4.1);
-      float ext=1.-smoothstep(-.03,.22,e);
+      spill=mix(spill,plate(vec2(q.x,.5),4.8),.25);
+      float ext=1.-smoothstep(-.025,.23,e);
+      float reach=trails.y*(.075+.27*sq(rnd));
       float threads=(.1+sq(fiber)*.89)*(.25+.96*flow);
-      vec3 glow=spill*threads*.52*ext*exp(8.*min(.0,e))*smoothstep(-.025,.14,side);
+      float fade=exp(2.2*min(.0,e)/max(.001,reach))*(1.-smoothstep(.55,1.,-e/max(.001,reach)));
+      vec3 glow=spill*threads*1.14*ext*fade*smoothstep(-.025,.14,side)*trails.x*min(1.,trails.y*8.);
       glow+=blurred*.056;
       vec3 c=(fine*(1.+grit*.064)+glow)*exposure;
       c=min(c,vec3(.78))+.22*(1.-exp(-4.54*max(vec3(0.),c-.78)));
@@ -225,18 +247,6 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
       c*=smoothstep(.0,.075,min(p.x,1.-p.x));
       pixel=vec4(c*lights*exposure,0.);
     }`;
-  const room=`
-    void main(){
-      vec2 v=clamp(p,0.,1.);
-      vec3 plateColor=texture(tex,v).rgb;
-      float outer=length(v-p);
-      float floorY=1.-smoothstep(.79,.88,p.y);
-      vec3 glow=texture(extra,gl_FragCoord.xy/view.yz).rgb;
-      vec3 base=plateColor*vec3(.77,.65,.67)*exp(-23.*outer);
-      vec3 c=base+glow*mix(.18,floorY+.04,.93);
-      c+=grain()*(.003+.017*sat(lum(c)*4.));
-      pixel=vec4(c,1.);
-    }`;
   function compile(kind,src) {
     const shader=gl.createShader(kind);
     gl.shaderSource(shader,src);gl.compileShader(shader);
@@ -251,13 +261,13 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
     gl.deleteShader(frag);
     gl.useProgram(handle);
     const u={};
-    for(const k of ['tex','air','extra','view','params','optics','fault','effect','rgb','vertical','windowUV'])
+    for(const k of ['tex','air','missing','reveal','trails','view','params','optics','fault','effect','rgb','vertical','windowUV'])
       u[k]=gl.getUniformLocation(handle,k);
-    gl.uniform1i(u.tex,0);gl.uniform1i(u.air,1);gl.uniform1i(u.extra,2);
+    gl.uniform1i(u.tex,0);gl.uniform1i(u.air,1);gl.uniform1i(u.missing,4);
     return {handle,u};
   }
   const pass={};
-  for(const [key,code] of Object.entries({source,film,label,reflection,cone,haze,room}))pass[key]=program(code);
+  for(const [key,code] of Object.entries({source,film,label,reflection,cone,haze}))pass[key]=program(code);
   gl.deleteShader(vert);
   const buffer=gl.createBuffer();
   gl.bindBuffer(B,buffer);
@@ -299,6 +309,9 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
     gl.viewport(0,0,dest?.w||canvas.width,dest?.h||canvas.height);
   }
   const backdrop=upload(roomImage);
+  gl.activeTexture(gl.TEXTURE4);upload(signalImage);gl.activeTexture(gl.TEXTURE0);
+  const drawRoom=buildAuditorium(gl,backdrop);
+  gl.bindBuffer(B,buffer);
   function title(s){
     const cv=document.createElement('canvas'),text=s.label.toUpperCase();
     cv.width=1024;cv.height=160;
@@ -319,11 +332,12 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
     s.tex=upload(s.image);s.title=title(s);
     s.plate=target(s.hero?960:s.feature?640:384,s.hero?448:288,true);
   }
-  let light,prevVideo=-1;
+  let light,reflections,prevVideo=-1;
   function resize(w,h){
     canvas.width=w;canvas.height=h;
-    if(light){gl.deleteTexture(light.tex);gl.deleteFramebuffer(light.fb);}
-    light=target(Math.round(w*.52),Math.round(h*.52),false);
+    for(const f of [light,reflections])if(f){gl.deleteTexture(f.tex);gl.deleteFramebuffer(f.fb);}
+    light=target(Math.round(w*.52),Math.round(h*.52),true);
+    reflections=target(Math.round(w*.61),Math.round(h*.53),false);
   }
   let cam,opt,t;
   const full=[-1,-1,1,0,0, 1,-1,1,1,0, -1,1,1,0,1, 1,1,1,1,1];
@@ -343,6 +357,8 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
     gl.uniform4f(u.optics,opt.fog*.01,opt.raster*.01,opt.rays*.01,opt.reflections*.01);
     if(s){
       const f=s.fx;
+      if(u.reveal)gl.uniform2f(u.reveal,s.reveal,canvas.width*s.w/(canvas.height*s.h));
+      if(u.trails)gl.uniform4f(u.trails,opt.trailPower*.01,opt.trailLength*.01,opt.trailWidth,opt.trailCount);
       gl.uniform4f(u.params,power,s.hover,s.gain,2.1+s.i*9.);
       gl.uniform4f(u.fault,f.phase,f.dir,f.depth,f.seed);
       if(u.effect)gl.uniform4f(u.effect,f.echo[0]/1600,f.echo[1]/900,f.echo[2],f.echo[3]);
@@ -353,11 +369,11 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
   }
   function update(s,frame){
     const f=s.fx,srcframe=s.hero?frame:-1;
-    if(f.seed===s.oldSeed&&f.phase===s.oldPhase&&f.depth===s.oldDepth&&s.oldFrame===srcframe&&!s.cropDirty)return;
+    if(s.reveal===s.oldReveal&&f.seed===s.oldSeed&&f.phase===s.oldPhase&&f.depth===s.oldDepth&&s.oldFrame===srcframe&&!s.cropDirty)return;
     if(s.hero&&frame!==prevVideo&&frame>=0){
       upload(video,s.tex);prevVideo=frame;
     }
-    s.oldSeed=f.seed;s.oldPhase=f.phase;s.oldDepth=f.depth;s.oldFrame=srcframe;s.cropDirty=false;
+    s.oldReveal=s.reveal;s.oldSeed=f.seed;s.oldPhase=f.phase;s.oldDepth=f.depth;s.oldFrame=srcframe;s.cropDirty=false;
     to(s.plate);
     const u=use(pass.source,s.tex,s,1.);
     gl.uniform4fv(u.windowUV,s.crop);
@@ -389,20 +405,21 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
       if(opt.rays)for(const l of s.lamps)beam(s,l);
       use(pass.haze,s.plate.tex,s,s.power*(s.hero?.86:1.15));
       quad((x,y)=>s.point(x,y),-1.,-1.,2.,2.);
-      const base=cam.floor+.015;
-      const scale=cam.mobile?.055:.10;
-      const spread=s.hero?.21:.07;
-      if(opt.reflections){
-        use(pass.reflection,s.plate.tex,s,s.power*(s.hero?.27:1.03)*(cam.mobile?.42:1));
-        quad((x,y)=>cam.project(s.cx+(x-.5)*s.w*1.12+(s.cx-.5)*spread*y,
-          base+y*scale*(1+s.hover*.34)+(s.hero?-.018:0),s.z),-.25,0,1.25,1);
-      }
+    }
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(T,light.tex);gl.generateMipmap(T);
+    gl.activeTexture(gl.TEXTURE0);
+    to(reflections);gl.clear(gl.COLOR_BUFFER_BIT);
+    if(opt.reflections)for(const s of group){
+      if(s.power<.0001)continue;
+      use(pass.reflection,s.plate.tex,s,s.power*(s.hero?.38:1.28)*(cam.mobile?.65:1));
+      quad((x,y)=>{
+        const z=14.16-y*3.1*(1+s.hover*.34);
+        return cam.stagePoint(.5+(s.cx-.5)*(1.+y*.05)+(x-.5)*s.w*1.12,z);
+      },-.25,0,1.25,1);
     }
     to(null);gl.disable(gl.BLEND);
-    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(T,light.tex);gl.activeTexture(gl.TEXTURE0);
-    const u=use(pass.room,backdrop,null,1);
-    gl.uniform4f(u.view,t,canvas.width,canvas.height,0.);
-    mesh(cam.grid);
+    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(T,reflections.tex);
+    drawRoom(cam);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_COLOR);
     for(const s of group){
       if(s.power<.0001)continue;
@@ -410,7 +427,7 @@ window.makeStage = function makeStage(canvas, group, roomImage, video) {
       const mip=Math.max(.0,Math.log2(s.plate.w/size)-.32);
       use(pass.film,s.plate.tex,s,s.power*(s.hero?1.18:1.42),mip);
       const ex=Math.max(.16,Math.abs(s.fx.echo[0])/1600,Math.abs(s.fx.rgb[0])/1600);
-      const ey=Math.max(.35,Math.abs(s.fx.echo[1])/900,Math.abs(s.fx.rgb[1])/900);
+      const ey=Math.max(.35*opt.trailLength*.01,.05,Math.abs(s.fx.echo[1])/900,Math.abs(s.fx.rgb[1])/900);
       quad(s.point,-ex,-ey,1+ex,1+ey);
       use(pass.label,s.title,s,s.power*.97,Math.max(0,Math.log2(1024/(size*s.labelWidth))-.22));
       quad(s.text);

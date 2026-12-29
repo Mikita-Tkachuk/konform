@@ -19,7 +19,11 @@ const films=[
 const ids=films.map(f=>f.id);
 const split=(rate,length,distance,layers,variance)=>({rate,length,distance,layers,variance});
 const defaults={
-  distance:49,duration:3.1,zoom:100,panX:1.8,panY:1.1,smooth:.36,hover:24,
+  distance:65,duration:3.5,zoom:100,panX:3.6,panY:2.5,smooth:.33,hover:24,parallax:100,
+  noSignal:2.05,signalStep:.16,signalFade:.36,
+  signalOrder:['reel','05','03','04','02','06','01','07'],
+  signalOffsets:Object.fromEntries(ids.map(id=>[id,0])),
+  trailPower:110,trailLength:108,trailWidth:1.1,trailCount:124,
   delay:.25,interval:.20,fade:.75,order:['reel','05','02','06','01','07','03','04'],
   offsets:Object.fromEntries(ids.map(id=>[id,0])),
   fog:92,rays:110,reflections:78,raster:145,brightness:100,angle:29,titleSize:100,
@@ -31,15 +35,16 @@ const defaults={
 const cfg=JSON.parse(JSON.stringify(defaults));
 const timing=createTiming(ids);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let renderer,room,dirty=true,playing=!reduced,blocked=false,ready=false,wantFrame=0;
+let renderer,room,signalImage,dirty=true,playing=!reduced,blocked=false,ready=false,wantFrame=0;
 let width,height,ratio,mobile,tablet;
-let time=0,camStart=reduced?-100:0,lampStart=reduced?-100:0,last=null;
+let time=0,camStart=reduced?-600:0,lampStart=reduced?-600:0,last=null;
 let moveX=0,moveY=0,targetX=0,targetY=0;
 let quality=1,period=0,frames=0;
-const roomLamps=[228,382,527,673,838,1008,1161,1297,1445];
+let signalStart=-Infinity,cues;
 const player=makePlayer({onOpen(){blocked=true;targetX=targetY=0;sleep();},
   onClose(){blocked=false;playPreview();wake();}});
 function change(key){
+  cues=createCues(cfg,signalStart-lampStart);
   if(key==='editing'){
     $('edit').setAttribute('aria-expanded',String(editor.isOpen()));
     $('desk').hidden=editor.shared&&!editor.isOpen();
@@ -51,17 +56,20 @@ function change(key){
 }
 function action(kind){
   if(kind==='restart'){
-    time=0;camStart=lampStart=0;timing.reset();moveX=moveY=targetX=targetY=0;
+    time=0;camStart=lampStart=0;signalStart=-Infinity;video.pause();films[0].reveal=0;timing.reset();moveX=moveY=targetX=targetY=0;
     if(video.readyState)video.currentTime=0;
   }else if(kind==='camera')camStart=time;
-  else if(kind==='projectors')lampStart=time;
+  else if(kind==='projectors'){lampStart=time;signalStart=-Infinity;}
+  else if(kind==='signals')signalStart=time;
   else timing.trigger(kind);
+  cues=createCues(cfg,signalStart-lampStart);
   setMotion(true);
 }
 const editor=makeEditor({settings:cfg,defaults,films,onChange:change,action});
+cues=createCues(cfg);
 $('desk').hidden=editor.shared;
 function playPreview(){
-  if(playing&&!document.hidden&&!blocked&&video.src){
+  if(playing&&!document.hidden&&!blocked&&video.src&&films[0].reveal>0){
     video.muted=true;
     video.play().catch(()=>{});
   }
@@ -152,8 +160,10 @@ function resize(){
     const oy=({'01':.17,'07':.2,'05':.405})[s.id]||.5;
     s.crop=[(1-us)*ox,(1-vs)*oy,us,vs];s.cropDirty=true;
     s.base=[x,y,w,h,z];
-    const yLens=.1371*(mobile?1.24:1.);
-    s.lamps=s.fixtures.map(i=>[.5+(roomLamps[i]/1672-.5)*stretch,yLens]);
+    s.lamps=s.fixtures.map(i=>{
+      const [x,y,z]=hallPlan.lamps[i];
+      return [.5+x*1.1/(z*16/9)*stretch,(.5+y*1.1/z)*(mobile?1.24:1.)];
+    });
   }
   dirty=false;
 }
@@ -166,22 +176,19 @@ function camera(){
   const zoom=cfg.zoom*.01;
   const focal=1.1;
   const a=clamp(ratio,.84,2.45);
+  const truck=-sx*10.4*cfg.parallax*.01,dolly=-sy*9.1*cfg.parallax*.01;
+  const lens=[a/(16/9)*(mobile?(tablet?1.12:1.25):1),mobile?1.24:1,mobile?.12/focal:0,focal*zoom];
   function project(x,y,z){
-    const u=(x-.5)*a*z/focal,v=(y-.5)*z/focal,d=z+back;
+    const u=(x-.5)*a*z/focal-truck,v=(y-.5)*z/focal-dolly,d=z+back;
     const hd=d*cx+u*sx;
     const X=(u*cx-d*sx)*focal*zoom/a,Y=(v*cy-hd*sy)*focal*zoom;
     return [2*X,-2*Y,hd*cy+v*sy];
   }
-  const floor=mobile?.90:.726,grid=[];
-  const sides=mobile?(tablet?1.12:1.25):1;
-  const rows=[[-.84,14],[.0,14],[.726,14],[.782,12.2],[.85,9.1],[.89,6.6],[.949,5.6],[1.,4.8],[2.65,4.7]];
-  for(const [v,z] of rows){
-    const y=v<.726?v*floor/.726:floor+(v-.726)*(1-floor)/.274;
-    // Cancel the reference-camera depth before interpolating the projected
-    // photograph. Keeps the steps, seats and centre aisle straight.
-    for(const u of [-.9,1.9])grid.push(...project(.5+(u-.5)*sides,y,z).map(k=>k/z),u,v);
+  function stagePoint(x,z){
+    const y=.5+(hallPlan.level*lens[1]/z+lens[2])*focal;
+    return project(x,y,z);
   }
-  return {project,grid,zoom,floor,mobile,lampZ:14,a,focal};
+  return {project,stagePoint,zoom,mobile,lampZ:11.6,a,focal,axis:[sx,cx,sy,cy],eye:[truck,dolly,-back,a],lens};
 }
 function sq(x){return x*x;}
 function layout(s,cam,fx,dt){
@@ -192,9 +199,21 @@ function layout(s,cam,fx,dt){
   const scale=1+cfg.hover*.01*s.hover*(s.hero?.56:1);
   s.cx=x+fx.x*w/1600;s.cy=y+fx.y*h/900-.008*s.hover;
   s.w=w*scale;s.h=h*scale;s.z=z;s.fx=fx;
-  const age=time-lampStart-cfg.delay-cfg.order.indexOf(s.id)*cfg.interval-cfg.offsets[s.id];
+  const age=time-lampStart-cues[s.id].start;
+  const delta=time-lampStart-cues[s.id].preview;
+  const reveal=cfg.signalFade?smooth(delta/cfg.signalFade):Number(delta>=0);
+  const old=s.reveal>0;
+  s.reveal=reveal;
+  if(s.hero&&old!==(reveal>0)){
+    if(reveal>0)playPreview();else video.pause();
+  }
   const ignition=smooth(age/cfg.fade);
   s.power=ignition*cfg.brightness*.01*Math.sqrt(fx.ev)*(1+.12*s.hover);
+  const dark=s.power<.0001;
+  if(s.button.disabled!==dark){
+    s.button.disabled=dark;
+    if(dark)s.over=s.key=false;
+  }
   const tilt=Math.tan((.5-x)*2.1*rad*cfg.angle);
   const plane=(u,v)=>{
     const dx=(u-.5)*s.w, dz=dx*cam.a*tilt/cam.focal;
@@ -219,7 +238,10 @@ function layout(s,cam,fx,dt){
     s.button.style.zIndex=String(1+Math.round(s.hover*15));
     s.scale=scale;
   }
-  if(!renderer)s.button.style.opacity=ignition;
+  if(!renderer){
+    s.button.style.opacity=Math.min(1,s.power);
+    s.button.classList.toggle('waiting',s.reveal<.5);
+  }
   return Math.abs(want-s.hover)>.001;
 }
 function wake(){if(ready&&!blocked&&!document.hidden&&!wantFrame)wantFrame=requestAnimationFrame(draw);}
@@ -258,10 +280,10 @@ function load(path){
   return img.decode().then(()=>img);
 }
 async function boot(){
-  await Promise.all([load('hall.webp').then(a=>room=a),document.fonts.load('550 61px Inter','SHOWREEL'),
+  await Promise.all([load('hall.webp').then(a=>room=a),load('no-signal.webp').then(a=>signalImage=a),document.fonts.load('550 61px Inter','SHOWREEL'),
     ...films.map(async s=>s.image=await load(s.hero?'reel.jpg':s.id+'.webp'))]);
   try{
-    renderer=makeStage(canvas,films,room,video);
+    renderer=makeStage(canvas,films,room,video,signalImage);
     document.body.dataset.engine='gl';
     canvas.hidden=false;
   }catch(e){
@@ -269,7 +291,7 @@ async function boot(){
     stage.classList.add('flat');document.body.dataset.engine='flat';
   }
   video.src=(Math.min(innerWidth,innerHeight)<570||navigator.connection?.saveData)?'reel-s.mp4':'reel.mp4';
-  video.autoplay=playing;video.muted=true;
+  video.autoplay=false;video.preload='auto';video.muted=true;
   ready=true;$('loading').hidden=true;
   setMotion(playing);
   document.body.dataset.ready='true';
