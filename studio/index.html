@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05090a">
+  <meta name="robots" content="noindex">
+  <title>MIKITA TKACHUK — Cinematics &amp; trailers</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="../assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="hall.webp" as="image">
+  <link rel="stylesheet" href="stage.css">
+  <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="player.css">
+  <script defer src="timing.js"></script>
+  <script defer src="screen.js"></script>
+  <script defer src="player.js"></script>
+  <script defer src="editor.js"></script>
+  <script defer src="main.js"></script>
+</head>
+<body>
+  <main id="stage" aria-label="Portfolio">
+    <canvas id="hall" aria-hidden="true"></canvas>
+    <video id="preview" muted autoplay playsinline loop preload="none" hidden></video>
+    <div id="works"></div>
+    <header id="mast">
+      <button id="wordmark" title="Replay entrance">MIKITA TKACHUK</button>
+      <nav><button id="about">About</button><button id="contact">Contact</button></nav>
+    </header>
+    <div id="desk" lang="ru">
+      <button id="motion" title="Приостановить анимацию (пробел)" aria-label="Пауза">
+        <svg viewBox="0 0 24 24"><path id="motion-icon" d="M8 5v14M16 5v14" stroke-width="3"/></svg>
+      </button>
+      <button id="restart" title="Повторить вход (R)" aria-label="Повторить вход">
+        <svg viewBox="0 0 24 24"><path d="M4 4v6h6M4.6 9a8 8 0 1 1 0 6"/></svg>
+      </button>
+      <button id="edit" title="Настройки (H)" aria-label="Настройки" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M3 6h9m4 0h5M3 12h3m4 0h11M3 18h11m4 0h3"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>
+        <span>Настройки</span>
+      </button>
+      <button id="full" title="Во весь экран (F)" aria-label="Во весь экран">
+        <svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
+      </button>
+    </div>
+    <div id="loading" role="status" aria-label="Loading"></div>
+    <div id="notice" hidden></div>
+  </main>
+</body>
+</html>
